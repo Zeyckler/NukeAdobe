@@ -100,8 +100,27 @@ for /f "tokens=1 delims=," %%T in ('schtasks /query /fo csv /nh 2^>nul ^| findst
 
 echo.
 echo ==============================================================================
-echo [Phase 4/6] Wiping All Program Directories, User Caches & Data Trees...
+echo [Phase 4/6] Wiping All Program Directories, User Caches ^& Data Trees...
 echo ==============================================================================
+:: Unregister Adobe CoreSync Explorer Shell Extensions and release explorer.exe lock if present
+set RESTART_EXPLORER=0
+set CORESYNC_DLLS="C:\Program Files (x86)\Common Files\Adobe\CoreSyncExtension\CoreSync_x64.dll" "C:\Program Files (x86)\Common Files\Adobe\CoreSyncExtension\CoreSync_x86.dll" "C:\Program Files\Common Files\Adobe\CoreSyncExtension\CoreSync_x64.dll"
+for %%L in (%CORESYNC_DLLS%) do (
+    if exist "%%~L" (
+        set RESTART_EXPLORER=1
+        regsvr32 /u /s "%%~L" >nul 2>&1
+        echo   [-] Unregistered shell extension: %%~L
+    )
+)
+if "%RESTART_EXPLORER%"=="1" (
+    for /f "tokens=*" %%K in ('reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\ShellIconOverlayIdentifiers" 2^>nul ^| findstr /i "AccExtIco"') do (
+        reg delete "%%K" /f >nul 2>&1
+    )
+    echo   [*] Temporarily stopping Windows Explorer to release Adobe shell extension locks...
+    taskkill /F /IM explorer.exe >nul 2>&1
+    ping -n 3 127.0.0.1 >nul
+)
+
 set ROOT_DIRS="C:\Program Files\Adobe" "C:\Program Files (x86)\Adobe" "C:\Program Files\Common Files\Adobe" "C:\Program Files (x86)\Common Files\Adobe" "%LOCALAPPDATA%\Adobe" "%APPDATA%\Adobe" "%PROGRAMDATA%\Adobe"
 
 for %%D in (%ROOT_DIRS%) do (
@@ -114,6 +133,10 @@ for %%D in (%ROOT_DIRS%) do (
             echo   [!] Partial removal - files in use or protected: %%~D
         )
     )
+)
+if "%RESTART_EXPLORER%"=="1" (
+    start "" explorer.exe
+    echo   [+] Windows Explorer restarted.
 )
 
 echo.
@@ -147,6 +170,14 @@ for /f "tokens=*" %%K in ('reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVer
 )
 for /f "tokens=*" %%K in ('reg query "HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" 2^>nul ^| findstr /i "Adobe PHSP ILST PPRO"') do (
     reg delete "%%K" /f >nul 2>&1
+)
+for /f "tokens=*" %%K in ('reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\ShellIconOverlayIdentifiers" 2^>nul ^| findstr /i "AccExtIco"') do (
+    reg delete "%%K" /f >nul 2>&1
+)
+set CORESYNC_CLSIDS={2A118EB5-5797-4F5E-8B3D-F4ECBA3C98E4} {42D38F2E-98E9-4382-B546-E24E4D6D04BB} {853B7E05-C47D-4985-909A-D0DC5C6D7303} {AB9CF9F8-8A96-4F9D-BF21-CE85714C3A47}
+for %%C in (%CORESYNC_CLSIDS%) do (
+    reg delete "HKLM\SOFTWARE\Classes\CLSID\%%C" /f >nul 2>&1
+    reg delete "HKLM\SOFTWARE\Classes\WOW6432Node\CLSID\%%C" /f >nul 2>&1
 )
 echo   [-] Registry keys and uninstall references purged.
 ipconfig /flushdns >nul 2>&1
