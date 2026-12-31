@@ -165,12 +165,9 @@ reg delete "HKCU\Software\Adobe" /f >nul 2>&1
 reg delete "HKLM\SOFTWARE\Adobe" /f >nul 2>&1
 reg delete "HKLM\SOFTWARE\WOW6432Node\Adobe" /f >nul 2>&1
 
-for /f "tokens=*" %%K in ('reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" 2^>nul ^| findstr /i "Adobe PHSP ILST PPRO"') do (
-    reg delete "%%K" /f >nul 2>&1
-)
-for /f "tokens=*" %%K in ('reg query "HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" 2^>nul ^| findstr /i "Adobe PHSP ILST PPRO"') do (
-    reg delete "%%K" /f >nul 2>&1
-)
+call :PurgeUninstallKeys "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
+call :PurgeUninstallKeys "HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+call :PurgeUninstallKeys "HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
 for /f "tokens=*" %%K in ('reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\ShellIconOverlayIdentifiers" 2^>nul ^| findstr /i "AccExtIco"') do (
     reg delete "%%K" /f >nul 2>&1
 )
@@ -191,3 +188,38 @@ echo Zero Adobe programs, services, background daemons, or tasks remain on this 
 echo ==============================================================================
 echo.
 pause
+exit /b 0
+
+:PurgeUninstallKeys
+set "UNINST_ROOT=%~1"
+for /f "tokens=*" %%K in ('reg query "%UNINST_ROOT%" 2^>nul ^| findstr /i /b "HKEY_" ^| findstr /i "Adobe PHSP ILST PPRO"') do (
+    if /i "%%K" neq "%UNINST_ROOT%" (
+        reg delete "%%K" /f >nul 2>&1
+        echo   [-] Removed uninstall entry: %%~nxK
+    )
+)
+for /f "tokens=*" %%K in ('reg query "%UNINST_ROOT%" /s /f "Adobe" 2^>nul ^| findstr /i /b "HKEY_"') do (
+    if /i "%%K" neq "%UNINST_ROOT%" call :DeleteIfAdobeUninstallKey "%%K"
+)
+exit /b 0
+
+:DeleteIfAdobeUninstallKey
+reg query "%~1" /v Publisher 2>nul | findstr /i "Adobe" >nul 2>&1
+if not errorlevel 1 (
+    reg delete "%~1" /f >nul 2>&1
+    echo   [-] Removed uninstall entry: %~nx1
+    exit /b 0
+)
+reg query "%~1" /v DisplayName 2>nul | findstr /i "Adobe" >nul 2>&1
+if not errorlevel 1 (
+    reg delete "%~1" /f >nul 2>&1
+    echo   [-] Removed uninstall entry: %~nx1
+    exit /b 0
+)
+reg query "%~1" /v UninstallString 2>nul | findstr /i /l /c:"Common Files\Adobe" >nul 2>&1
+if not errorlevel 1 (
+    reg delete "%~1" /f >nul 2>&1
+    echo   [-] Removed uninstall entry: %~nx1
+    exit /b 0
+)
+exit /b 0
